@@ -1,0 +1,22 @@
+{
+ "LLM agent": {
+  "n": 40,
+  "success": 0.4087624539250393,
+  "ci": 0.1452813478010257,
+  "steps": 21.825,
+  "latency_s": 74.85469731470076,
+  "prompt_tokens": 33505.65,
+  "output_tokens": 1096.35,
+  "invalid": 0
+ },
+ "LLM agent + strategy hint": {
+  "n": 22,
+  "success": 0.46130270571481646,
+  "ci": 0.192102561394768,
+  "steps": 21.227272727272727,
+  "latency_s": 72.15576893367952,
+  "prompt_tokens": 31719.68181818182,
+  "output_tokens": 1054.7727272727273,
+  "invalid": 1
+ }
+}
