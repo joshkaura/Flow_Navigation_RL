@@ -1,12 +1,44 @@
 [project]
 name = "flow-navigation-rl"
 version = "0.1.0"
-description = "Tabular Q, PPO-FF and PPO-LSTM navigating randomly generated directed graphs with popups."
+description = "Partially observable app-navigation task: PPO, recurrent PPO and a local LLM agent against baselines."
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "gymnasium>=1.4.0",
     "matplotlib",
     "numpy",
+    "sb3-contrib>=2.9.2",
+    "scipy>=1.18.1",
+    "stable-baselines3>=2.9.2",
     "torch",
     "tqdm",
+]
+
+[project.scripts]
+flownav = "flownav.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["flownav"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+"flownav/llm.py" = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
 ]

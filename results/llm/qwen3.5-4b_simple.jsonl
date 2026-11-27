@@ -1,0 +1,3 @@
+{"family": "simple", "index": 0, "success": 0.0, "failure": 0.0, "steps": 40, "latency_s": 188.54433716699714, "calls": 40, "prompt_tokens": 78425, "output_tokens": 2394, "call_s": 188.26745916716754, "invalid": 0}
+{"family": "simple", "index": 1, "success": 1.0, "failure": 0.0, "steps": 11, "latency_s": 45.35819920900394, "calls": 11, "prompt_tokens": 6937, "output_tokens": 461, "call_s": 45.175866292993305, "invalid": 0}
+{"family": "simple", "index": 2, "success": 1.0, "failure": 0.0, "steps": 7, "latency_s": 25.36030945897801, "calls": 7, "prompt_tokens": 3207, "output_tokens": 229, "call_s": 25.311332415032666, "invalid": 0}
