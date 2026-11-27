@@ -23,6 +23,11 @@ Rules:
 - You are told which button you pressed on the previous step.
 Use the history of this conversation to avoid repeating buttons that did nothing. Reply with JSON: {{"notes": "<one or two short sentences: which buttons you have tried on this look and what happened>", "button": <number>}}."""
 
+HINT = (
+    "\nStrategy: on each look, press the button you have pressed least often on that look so far, "
+    "and prefer buttons you have not tried yet. Do not repeat a button that did not change the screen."
+)
+
 SCHEMA = {
     "type": "object",
     "properties": {
@@ -61,14 +66,14 @@ def render(obs: np.ndarray, max_steps: int) -> str:
 class LLMPolicy:
     name = "llm"
 
-    def __init__(self, model: str):
-        self.model = model
+    def __init__(self, model: str, hint: bool = False):
+        self.model, self.hint = model, hint
         self.stats = {"calls": 0, "prompt_tokens": 0, "output_tokens": 0, "call_s": 0.0, "invalid": 0}
         self.rng = np.random.default_rng(0)
 
     def reset(self, env):
         self.max_steps = env.unwrapped.family.max_steps
-        self.messages = [{"role": "system", "content": SYSTEM}]
+        self.messages = [{"role": "system", "content": SYSTEM + (HINT if self.hint else "")}]
 
     def act(self, obs, deterministic=True):
         self.messages.append({"role": "user", "content": render(obs, self.max_steps)})
@@ -90,13 +95,13 @@ class LLMPolicy:
         return a
 
 
-def evaluate_llm(model: str, family: str, n: int, out: Path) -> list[dict]:
+def evaluate_llm(model: str, family: str, n: int, out: Path, hint: bool = False) -> list[dict]:
     from .env import FlowNavEnv
 
     out.parent.mkdir(parents=True, exist_ok=True)
     done = [json.loads(line) for line in out.read_text().splitlines()] if out.exists() else []
     specs = episode_specs()[:n]
-    env, policy = FlowNavEnv(family), LLMPolicy(model)
+    env, policy = FlowNavEnv(family), LLMPolicy(model, hint)
     for i in range(len(done), n):
         gs, es = specs[i]
         obs, info = env.reset(options={"graph_seed": gs, "episode_seed": es})
