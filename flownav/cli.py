@@ -26,46 +26,60 @@ def main(argv=None):
     e.add_argument("--steps", type=int, default=DEFAULT_STEPS)
     e.add_argument("--seeds", type=int, default=5)
 
+    r = sub.add_parser("report", help="rebuild tables and figures from the saved results (seconds, no training)")
+    r.add_argument("--steps", type=int, default=DEFAULT_STEPS)
+
     g = sub.add_parser("llm", help="run the Ollama LLM agent on the first N held-out graphs of a family")
     g.add_argument("--model", default="qwen3.5:4b")
     g.add_argument("--family", default="simple")
     g.add_argument("--n", type=int, default=40)
+    g.add_argument("--hint", action="store_true", help="add a one-line exploration strategy to the prompt")
 
     sub.add_parser("tabular", help="tabular Q-learning on one fixed graph")
 
     a = p.parse_args(argv)
     if a.cmd == "train":
-        from .train import ALGOS, train_all
+        from .policies import ALGOS
+        from .train import train_all
 
         train_all(a.algos or ALGOS, range(a.seeds), a.steps, a.oracle_phi, a.jobs)
     elif a.cmd == "evaluate":
         _evaluate(a.steps, a.seeds)
+    elif a.cmd == "report":
+        _report(a.steps)
     elif a.cmd == "llm":
         from .llm import evaluate_llm
 
         tag = a.model.replace(":", "-")
-        evaluate_llm(a.model, a.family, a.n, RESULTS / "llm" / f"{tag}_{a.family}.jsonl")
+        suffix = "_hint" if a.hint else ""
+        evaluate_llm(a.model, a.family, a.n, RESULTS / "llm" / f"{tag}_{a.family}{suffix}.jsonl", a.hint)
     elif a.cmd == "tabular":
         _tabular()
 
 
+def _tag(steps: int) -> str:
+    return f"{steps // 1_000_000}M"
+
+
 def _evaluate(steps: int, seeds: int):
-    from .report import evaluate_all, families_plot, headline_plot, llm_summary, tables
+    from .report import build, evaluate_all
 
     RESULTS.mkdir(exist_ok=True)
     ASSETS.mkdir(exist_ok=True)
     res = evaluate_all(steps, seeds)
-    (RESULTS / "results.json").write_text(json.dumps(res))
-    llm = llm_summary(RESULTS / "llm" / "qwen3.5-4b_simple.jsonl")
-    if llm:
-        (RESULTS / "llm_summary.json").write_text(json.dumps(llm, indent=1))
+    (RESULTS / f"results_{_tag(steps)}.json").write_text(json.dumps(res))
     phi = evaluate_all(steps, seeds, oracle_phi=True)
     if phi:
-        (RESULTS / "results_oracle_phi.json").write_text(json.dumps(phi))
-    (RESULTS / "tables.md").write_text(tables(res) + "\n")
-    headline_plot(res, llm, ASSETS / "headline.png")
-    families_plot(res, ASSETS / "families.png")
-    print(tables(res))
+        (RESULTS / f"results_oracle_phi_{_tag(steps)}.json").write_text(json.dumps(phi))
+    print(build(res, RESULTS, ASSETS, _tag(steps)))
+
+
+def _report(steps: int):
+    from .report import build
+
+    ASSETS.mkdir(exist_ok=True)
+    res = json.loads((RESULTS / f"results_{_tag(steps)}.json").read_text())
+    print(build(res, RESULTS, ASSETS, _tag(steps)))
 
 
 def _tabular():

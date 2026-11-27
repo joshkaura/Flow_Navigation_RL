@@ -54,3 +54,35 @@ def test_llm_render():
     obs, *_ = env.step(3)
     text = render(obs, 40)
     assert "popup" in text and "button 3" in text
+
+
+def test_memory_heuristic_cycles_through_buttons_on_a_look():
+    h = MemoryHeuristic(0)
+    h.reset(None)
+    obs = np.zeros(13, dtype=np.float32)
+    obs[2] = 1.0
+    first_five = [h.act(obs) for _ in range(5)]
+    assert sorted(first_five) == list(range(5))
+    assert sorted(h.act(obs) for _ in range(5)) == list(range(5))
+
+
+def test_memory_heuristic_does_not_count_popup_steps():
+    h = MemoryHeuristic(0)
+    h.reset(None)
+    popup = np.zeros(13, dtype=np.float32)
+    popup[6] = 1.0
+    h.act(popup)
+    assert not h.counts
+
+
+def test_report_rebuilds_from_saved_results(tmp_path):
+    import json
+    from pathlib import Path
+
+    from flownav.report import build
+
+    res = json.loads((Path(__file__).parent.parent / "results" / "results_1M.json").read_text())
+    (tmp_path / "llm").mkdir()
+    text = build(res, tmp_path, tmp_path, "1M")
+    assert "Memory heuristic" in text and (tmp_path / "headline.png").exists()
+    assert (tmp_path / "tables_1M.md").read_text() == text

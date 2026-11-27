@@ -11,8 +11,7 @@ import numpy as np
 
 from .env import FAMILIES
 from .evaluate import all_families, episode_specs, mean_ci, run_episodes, wilson
-from .policies import MemoryHeuristic, OraclePolicy, RandomPolicy
-from .train import ALGOS, load_policy
+from .policies import ALGOS, MemoryHeuristic, OraclePolicy, RandomPolicy
 
 LABELS = {
     "random": "Random",
@@ -24,6 +23,7 @@ LABELS = {
     "oracle": "Oracle (reads the graph)",
 }
 SUBSET = 40
+SHORT = {"ppo_ff": "PPO-FF", "ppo_lstm": "PPO-LSTM", "sb3_ppo": "SB3 PPO", "sb3_rppo": "SB3 RPPO"}
 
 
 class _Sampler:
@@ -39,37 +39,34 @@ class _Sampler:
         return self.agent.act(obs, False)
 
 
+def _subset(factory, seeds, oracle_phi=False, deterministic=True):
+    return [
+        float(run_episodes(factory(s), "simple", episode_specs()[:SUBSET], oracle_phi, deterministic)["success"].mean())
+        for s in seeds
+    ]
+
+
 def evaluate_all(steps: int, seeds: int, oracle_phi: bool = False) -> dict:
+    from .train import load_policy
+
     seed_list = list(range(seeds))
     res = {}
     if not oracle_phi:
-        res["random"] = all_families(RandomPolicy, seed_list)
-        res["heuristic"] = all_families(MemoryHeuristic, seed_list)
-        res["oracle"] = all_families(lambda s: OraclePolicy(), [0])
-        sub = episode_specs()[:SUBSET]
-        for k, f in (("random", RandomPolicy), ("heuristic", MemoryHeuristic)):
-            res[k]["subset"] = [float(run_episodes(f(s), "simple", sub)["success"].mean()) for s in seed_list]
-        res["oracle"]["subset"] = [1.0]
+        for key, factory, ss in (
+            ("random", RandomPolicy, seed_list),
+            ("heuristic", MemoryHeuristic, seed_list),
+            ("oracle", lambda s: OraclePolicy(), [0]),
+        ):
+            res[key] = all_families(factory, ss)
+            res[key]["subset"] = _subset(factory, ss)
     for algo in ALGOS:
         for mode, det in (("greedy", True), ("sampled", False)):
             try:
-                res[f"{algo}/{mode}"] = all_families(
-                    lambda s, a=algo: load_policy(a, s, steps, oracle_phi),
-                    seed_list,
-                    oracle_phi=oracle_phi,
-                    deterministic=det,
-                )
+                factory = lambda s, a=algo: load_policy(a, s, steps, oracle_phi)  # noqa: E731
+                res[f"{algo}/{mode}"] = all_families(factory, seed_list, oracle_phi=oracle_phi, deterministic=det)
             except FileNotFoundError:
                 continue
-            sub = episode_specs()[:SUBSET]
-            res[f"{algo}/{mode}"]["subset"] = [
-                float(
-                    run_episodes(load_policy(algo, s, steps, oracle_phi), "simple", sub, oracle_phi, det)[
-                        "success"
-                    ].mean()
-                )
-                for s in seed_list
-            ]
+            res[f"{algo}/{mode}"]["subset"] = _subset(factory, seed_list, oracle_phi, det)
     return res
 
 
@@ -89,6 +86,26 @@ def llm_summary(path: Path) -> dict | None:
         "output_tokens": float(np.mean([r["output_tokens"] for r in recs])),
         "invalid": int(sum(r["invalid"] for r in recs)),
     }
+
+
+LLM_RUNS = (
+    ("LLM agent", "qwen3.5-4b_simple.jsonl"),
+    ("LLM agent + strategy hint", "qwen3.5-4b_simple_hint.jsonl"),
+)
+
+
+def build(res: dict, results_dir: Path, assets_dir: Path, tag: str) -> str:
+    llms = {}
+    for name, fname in LLM_RUNS:
+        s = llm_summary(results_dir / "llm" / fname)
+        if s:
+            llms[name] = s
+    (results_dir / "llm_summary.json").write_text(json.dumps(llms, indent=1))
+    text = tables(res) + "\n\n" + llm_table(res, llms) + "\n"
+    (results_dir / f"tables_{tag}.md").write_text(text)
+    headline_plot(res, llms, assets_dir / "headline.png")
+    families_plot(res, assets_dir / "families.png")
+    return text
 
 
 def _pct(vals):
@@ -118,19 +135,44 @@ def tables(res: dict) -> str:
     return "\n".join(out)
 
 
-def headline_plot(res: dict, llm: dict | None, path: Path):
-    items = [("Random", "random", "#9a9a9a"), ("Memory heuristic", "heuristic", "#5b8def")]
+def llm_table(res: dict, llms: dict) -> str:
+    keys = ["random", "heuristic", "ppo_lstm/sampled", "ppo_lstm/greedy", "sb3_rppo/sampled", "sb3_rppo/greedy"]
+    out = [
+        f"First {SUBSET} held-out Simple graphs. RL rows: mean ± 95% CI over 5 training seeds. "
+        "LLM rows: one run, Wilson interval.",
+        "",
+        "| Agent | Success (%) | Episodes | Steps per episode | Seconds per episode |",
+        "|---|---|---|---|---|",
+    ]
+    for k in keys:
+        if k not in res:
+            continue
+        label = LABELS.get(k, k)
+        if "/" in k:
+            algo, mode = k.split("/")
+            label = f"{LABELS[algo]}, {mode}"
+        out.append(f"| {label} | {_pct(res[k]['subset'])} | {SUBSET} per seed | | |")
+    for name, v in llms.items():
+        succ = f"{100 * v['success']:.0f} ± {100 * v['ci']:.0f}"
+        out.append(f"| {name} | {succ} | {v['n']} | {v['steps']:.1f} | {v['latency_s']:.0f} |")
+    out.append(f"| Oracle | 100 | {SUBSET} | | |")
+    return "\n".join(out)
+
+
+def headline_plot(res: dict, llms: dict, path: Path):
+    items = [("Random", "random", "#9a9a9a"), ("Memory\nheuristic", "heuristic", "#5b8def")]
     for a in ALGOS:
         for mode in ("greedy", "sampled"):
             if f"{a}/{mode}" in res:
-                items.append((f"{LABELS[a]}\n{mode}", f"{a}/{mode}", "#e08a3c" if "sb3" in a else "#b3548a"))
-    if llm:
-        items.append((f"LLM agent\n(qwen3.5:4b, n={llm['n']})", "llm", "#3aa17e"))
+                items.append((f"{SHORT[a]}\n{mode}", f"{a}/{mode}", "#e08a3c" if "sb3" in a else "#b3548a"))
+    for name, v in llms.items():
+        short = name.replace("LLM agent", "LLM 4B").replace(" + strategy hint", " + hint")
+        items.append((f"{short}\nn={v['n']}", v, "#3aa17e"))
     items.append(("Oracle", "oracle", "#333333"))
-    fig, ax = plt.subplots(figsize=(11, 4.2))
+    fig, ax = plt.subplots(figsize=(12, 4.4))
     for i, (_, key, colour) in enumerate(items):
-        if key == "llm":
-            m, h = llm["success"], llm["ci"]
+        if isinstance(key, dict):
+            m, h = key["success"], key["ci"]
         else:
             m, h = mean_ci(res[key]["simple"]["success"])
         ax.bar(i, 100 * m, color=colour, yerr=100 * h if h else None, capsize=3)
@@ -138,7 +180,7 @@ def headline_plot(res: dict, llm: dict | None, path: Path):
     ax.set_xticks(range(len(items)), [i[0] for i in items], fontsize=8)
     ax.set_ylabel("success rate (%)")
     ax.set_ylim(0, 112)
-    ax.set_title("Held-out Simple graphs (95% CI over 5 training seeds; LLM: Wilson interval over its episodes)")
+    ax.set_title("Held-out Simple graphs: 95% CI over 5 training seeds (LLM bars: first 40 graphs, Wilson interval)")
     ax.spines[["top", "right"]].set_visible(False)
     fig.tight_layout()
     fig.savefig(path, dpi=130)

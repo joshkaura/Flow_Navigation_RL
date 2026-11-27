@@ -6,6 +6,8 @@ import numpy as np
 
 from .env import N_ACTIONS, N_LOOKS
 
+ALGOS = ["ppo_ff", "ppo_lstm", "sb3_ppo", "sb3_rppo"]
+
 
 class RandomPolicy:
     name = "random"

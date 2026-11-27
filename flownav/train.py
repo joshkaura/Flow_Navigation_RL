@@ -11,7 +11,6 @@ import torch
 from .env import FlowNavEnv
 from .ppo import train_ppo
 
-ALGOS = ["ppo_ff", "ppo_lstm", "sb3_ppo", "sb3_rppo"]
 RUNS = Path("runs")
 
 
