@@ -1,6 +1,6 @@
 # What this says about app-testing agents
 
-This is a toy, so treat the points below as hypotheses to check on a real app, not findings about one.
+This is a toy, so treat the points below as hypotheses to check on a real app.
 
 ## What the results suggest
 

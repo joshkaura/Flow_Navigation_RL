@@ -39,7 +39,7 @@ The LLM agent is `qwen3.5:4b` run through Ollama at temperature 0, with the conv
 | LLM agent, 40 episodes | 41 ± 15 (16 of 40) |
 | LLM agent with a one-line strategy hint, 22 episodes | 46 ± 19 (10 of 22) |
 
-The LLM intervals are Wilson 95% intervals over episodes, not seeds, so they aren't directly comparable with the RL rows. Of the 40 plain-LLM episodes, 16 reached the goal, 9 hit a trap screen and 15 ran out of steps. An episode took about 75 s on this Mac, which was shared with other jobs. The hint run was stopped early at 22 episodes, so it says little: its interval overlaps the plain run's. The full tables are in `results/tables_1M.md`.
+The LLM intervals are Wilson 95% intervals over episodes (the RL rows use seeds), so they aren't directly comparable with the RL rows. Of the 40 plain-LLM episodes, 16 reached the goal, 9 hit a trap screen and 15 ran out of steps. An episode took about 75 s on this Mac, which was shared with other jobs. The hint run was stopped early at 22 episodes, so it says little: its interval overlaps the plain run's. The full tables are in `results/tables_1M.md`.
 
 ![Success against family difficulty for the main methods](assets/families.png)
 
@@ -51,7 +51,7 @@ What does help is memory: which buttons I already pressed on this look, and what
 
 The learned agents don't pick that up at this budget. Sampled from, they land on random's level in every family, so what they learned looks like "act randomly". Greedy decoding then makes them worse. My reading, which I haven't tested directly, is that the policy is close to uniform, so the argmax is arbitrary. If that button does nothing, the next observation is almost the same, and the agent presses it again. The step counts fit this: greedy PPO-FF uses 33 of the 40 steps on average, against 21 for random. The recurrent agents do better greedily (SB3 RecurrentPPO 50%, my PPO-LSTM 39%, against 37% and 20% for their feed-forward versions), which is what you'd expect if the hidden state sometimes changes the argmax. Sampled, they are no better than random.
 
-A sanity check that the task itself is learnable: tabular Q-learning, which is given the true screen id, solves one fixed Simple graph, reaching 97-99% success over its last 100 of 500 episodes across 5 seeds (`uv run flownav tabular`). So the difficulty comes from the missing state, not from the rewards.
+A sanity check that the task itself is learnable: tabular Q-learning, which is given the true screen id, solves one fixed Simple graph, reaching 97-99% success over its last 100 of 500 episodes across 5 seeds (`uv run flownav tabular`). So the difficulty comes from the missing state.
 
 The LLM agent does worse than random on the 40 graphs it saw. It does keep notes about which buttons it tried, but it often stalls: 15 of its 40 episodes used the whole step budget.
 
@@ -106,7 +106,7 @@ This version rebuilds the environment so that the partial observability is real 
 - Every RL agent was trained for 1M steps and nothing else. I also started a 3M-step run, but it was stopped before it finished (SB3 RecurrentPPO had only 3 of 5 seeds), and I haven't evaluated it. So I can't say whether longer training teaches the recurrent agents to use memory.
 - The agents got no tuning and no reward shaping. A better setup might change the picture, so the claim is only that these agents, at this budget, don't beat a short heuristic.
 - The LLM result is one model, one run, 40 episodes on Simple only. The hint run has 22 episodes. The comparison with RL rows on the same 40 graphs is the fair one, and its interval is wide.
-- The graphs are synthetic. The environment is a stand-in for an app, not an app.
+- The graphs are synthetic, a stand-in for an app.
 - The oracle's 100% comes from the graph generator guaranteeing a safe path.
 
 Next:
@@ -115,7 +115,7 @@ Next:
 2. Give the recurrent agents an auxiliary memory signal, for example predicting whether the current screen has been visited, and check whether it helps.
 3. Run the LLM on all four families with the heuristic's strategy written into the prompt, and with more episodes.
 
-`docs/applying-to-app-testing.md` has a short note on what this does and doesn't say about real app-testing agents.
+For what this means for real app-testing agents, see `docs/applying-to-app-testing.md`.
 
 ## Credits
 
