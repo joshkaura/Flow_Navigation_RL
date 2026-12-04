@@ -45,7 +45,7 @@ def chat(model: str, messages: list, think: bool = False, timeout: float = 600) 
         "stream": False,
         "think": think,
         "format": SCHEMA,
-        "keep_alive": "30m",
+        "keep_alive": "2m",
         "options": {"temperature": 0, "seed": 0, "num_ctx": 8192, "num_predict": 120},
     }
     req = urllib.request.Request(OLLAMA_URL, json.dumps(body).encode(), {"Content-Type": "application/json"})
